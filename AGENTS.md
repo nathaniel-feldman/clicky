@@ -16,7 +16,7 @@ All API keys live on a Cloudflare Worker proxy — nothing sensitive ships in th
 - **Pattern**: MVVM with `@StateObject` / `@Published` state management
 - **AI Chat**: Claude (Sonnet 4.6 default, Opus 4.6 optional) via Cloudflare Worker proxy with SSE streaming
 - **Speech-to-Text**: AssemblyAI real-time streaming (`u3-rt-pro` model) via websocket, with OpenAI and Apple Speech as fallbacks
-- **Text-to-Speech**: ElevenLabs (`eleven_flash_v2_5` model) via Cloudflare Worker proxy
+- **Text-to-Speech**: Free local Kokoro voice (`mlx-community/Kokoro-82M-bf16` via mlx-audio, started with `tts/start.sh`) by default, or ElevenLabs (`eleven_flash_v2_5`). Chosen by the Worker's `TTS_PROVIDER` var; the app always calls the Worker's `/tts` route
 - **Screen Capture**: ScreenCaptureKit (macOS 14.2+), multi-monitor support
 - **Voice Input**: Push-to-talk via `AVAudioEngine` + pluggable transcription-provider layer. System-wide keyboard shortcut via listen-only CGEvent tap.
 - **Element Pointing**: Claude embeds `[POINT:x,y:label:screenN]` tags in responses. The overlay parses these, maps coordinates to the correct monitor, and animates the blue cursor along a bezier arc to the target.
@@ -30,11 +30,11 @@ The app never calls external APIs directly. All requests go through a Cloudflare
 | Route | Upstream | Purpose |
 |-------|----------|---------|
 | `POST /chat` | `api.anthropic.com/v1/messages` | Claude vision + streaming chat |
-| `POST /tts` | `api.elevenlabs.io/v1/text-to-speech/{voiceId}` | ElevenLabs TTS audio |
+| `POST /tts` | local Kokoro server (`127.0.0.1:8880/v1/audio/speech`, WAV) or `api.elevenlabs.io/v1/text-to-speech/{voiceId}` | Spoken response audio, provider set by `TTS_PROVIDER` |
 | `POST /transcribe-token` | `streaming.assemblyai.com/v3/token` | Fetches a short-lived (480s) AssemblyAI websocket token |
 
 Worker secrets: `ANTHROPIC_API_KEY`, `ASSEMBLYAI_API_KEY`, `ELEVENLABS_API_KEY`
-Worker vars: `ELEVENLABS_VOICE_ID`
+Worker vars: `ELEVENLABS_VOICE_ID`, `TTS_PROVIDER` (`kokoro` or `elevenlabs`), `KOKORO_SPEECH_URL`, `KOKORO_MODEL`, `KOKORO_VOICE`. Kokoro only works under `wrangler dev`, since a deployed Worker can't reach a server on the Mac.
 
 ### Key Architecture Decisions
 
@@ -106,6 +106,9 @@ npx wrangler deploy
 
 # Local dev (create worker/.dev.vars with your keys)
 npx wrangler dev
+
+# Free local voice server (Kokoro), needed when TTS_PROVIDER = "kokoro"
+../tts/start.sh
 ```
 
 ## Code Style & Conventions

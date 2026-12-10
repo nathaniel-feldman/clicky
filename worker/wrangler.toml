@@ -4,3 +4,12 @@ compatibility_date = "2024-01-01"
 
 [vars]
 ELEVENLABS_VOICE_ID = "kPzsL2i3teMYv0FxEYQ6"
+
+# Voice output provider: "kokoro" uses the free local Kokoro server in tts/
+# (start it with tts/start.sh), "elevenlabs" uses the ElevenLabs API key.
+# Kokoro only works with `wrangler dev`, since a deployed Worker can't reach
+# a server running on your Mac.
+TTS_PROVIDER = "kokoro"
+KOKORO_SPEECH_URL = "http://127.0.0.1:8880/v1/audio/speech"
+KOKORO_MODEL = "mlx-community/Kokoro-82M-bf16"
+KOKORO_VOICE = "af_heart"

@@ -697,12 +697,27 @@ final class CompanionManager: ObservableObject {
 
                 ClickyAnalytics.trackAIResponseReceived(response: spokenText)
 
-                // Voice output is intentionally disabled: this build is visual-only,
-                // so the response is shown through cursor pointing and never spoken.
+                // Play the response via TTS. The Worker's /tts route uses the local
+                // Kokoro voice server (or ElevenLabs, depending on TTS_PROVIDER).
+                // Keep the spinner (processing state) until the audio actually
+                // starts playing, then switch to responding.
+                if !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    do {
+                        try await elevenLabsTTSClient.speakText(spokenText)
+                        // speakText returns after player.play() — audio is now playing
+                        voiceState = .responding
+                    } catch {
+                        // Log instead of speaking an error, so a stopped voice server
+                        // doesn't interrupt the pointing — the cursor still works silently.
+                        ClickyAnalytics.trackTTSError(error: error.localizedDescription)
+                        print("⚠️ TTS error (is tts/start.sh running?): \(error)")
+                    }
+                }
             } catch is CancellationError {
                 // User spoke again — response was interrupted
             } catch {
-                // Errors are logged silently instead of spoken, since this build has no voice output.
+                // Errors are logged instead of spoken: the original fallback line
+                // ("I'm all out of credits...") was specific to Farza's hosted version.
                 ClickyAnalytics.trackResponseError(error: error.localizedDescription)
                 print("⚠️ Companion response error: \(error)")
             }

@@ -6,7 +6,7 @@
  *
  * Routes:
  *   POST /chat  → Anthropic Messages API (streaming)
- *   POST /tts   → ElevenLabs TTS API
+ *   POST /tts   → local Kokoro server or ElevenLabs TTS API (see TTS_PROVIDER)
  */
 
 interface Env {
@@ -14,6 +14,10 @@ interface Env {
   ELEVENLABS_API_KEY: string;
   ELEVENLABS_VOICE_ID: string;
   ASSEMBLYAI_API_KEY: string;
+  TTS_PROVIDER: string;
+  KOKORO_SPEECH_URL: string;
+  KOKORO_MODEL: string;
+  KOKORO_VOICE: string;
 }
 
 export default {
@@ -107,6 +111,10 @@ async function handleTranscribeToken(env: Env): Promise<Response> {
 }
 
 async function handleTTS(request: Request, env: Env): Promise<Response> {
+  if (env.TTS_PROVIDER === "kokoro") {
+    return await handleKokoroTTS(request, env);
+  }
+
   const body = await request.text();
   const voiceId = env.ELEVENLABS_VOICE_ID;
 
@@ -137,5 +145,56 @@ async function handleTTS(request: Request, env: Env): Promise<Response> {
     headers: {
       "content-type": response.headers.get("content-type") || "audio/mpeg",
     },
+  });
+}
+
+/**
+ * Sends the text to the local Kokoro server (mlx-audio's OpenAI-style
+ * /v1/audio/speech endpoint) and returns WAV audio. The app sends the
+ * same ElevenLabs-shaped body either way, so only the `text` field is used.
+ * WAV is requested because mlx-audio needs ffmpeg to produce MP3, and
+ * AVAudioPlayer plays WAV just as well.
+ */
+async function handleKokoroTTS(request: Request, env: Env): Promise<Response> {
+  const elevenLabsShapedRequestBody = (await request.json()) as { text?: string };
+  const textToSpeak = elevenLabsShapedRequestBody.text ?? "";
+
+  let kokoroResponse: Response;
+  try {
+    kokoroResponse = await fetch(env.KOKORO_SPEECH_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        model: env.KOKORO_MODEL,
+        voice: env.KOKORO_VOICE,
+        input: textToSpeak,
+        response_format: "wav",
+      }),
+    });
+  } catch (error) {
+    const message = `Kokoro server unreachable at ${env.KOKORO_SPEECH_URL}. Start it with tts/start.sh. (${String(error)})`;
+    console.error(`[/tts] ${message}`);
+    return new Response(JSON.stringify({ error: message }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  const audioBytes = await kokoroResponse.arrayBuffer();
+
+  // mlx-audio can answer 200 with an empty body when generation fails,
+  // so treat empty audio as an error instead of handing the app nothing to play.
+  if (!kokoroResponse.ok || audioBytes.byteLength === 0) {
+    const message = `Kokoro returned HTTP ${kokoroResponse.status} with ${audioBytes.byteLength} bytes of audio. Check the tts/start.sh window for errors.`;
+    console.error(`[/tts] ${message}`);
+    return new Response(JSON.stringify({ error: message }), {
+      status: 502,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  return new Response(audioBytes, {
+    status: 200,
+    headers: { "content-type": "audio/wav" },
   });
 }
