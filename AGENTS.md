@@ -90,6 +90,10 @@ open leanring-buddy.xcodeproj
 
 **Do NOT run `xcodebuild` from the terminal** — it invalidates TCC (Transparency, Consent, and Control) permissions and the app will need to re-request screen recording, accessibility, etc.
 
+### One-step launch (local setup)
+
+`scripts/start-clicky.sh` starts the Kokoro voice server and `wrangler dev` (skipping either if already running), waits for both, opens the newest Xcode Debug build of Clicky, and stops the servers it started when Clicky quits. Logs go to `~/Library/Logs/Clicky/`. `scripts/install-launcher.sh` wraps it in a "Start Clicky" app in `~/Applications` (rerun it if the repository moves). Clicky must have been built once in Xcode first.
+
 ## Cloudflare Worker
 
 ```bash
